@@ -1,0 +1,19 @@
+[Unit]
+Description=CE-Net signed earnings and work counters
+After=ce-mesh-autojoin.service
+[Service]
+DynamicUser=yes
+SupplementaryGroups=defab
+LoadCredential=sovereign:/etc/ce-os/identity/sovereign.key
+ExecStart=/usr/local/bin/ce-ops-report
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/defab/ce-os/synced/ops-earnings
+UMask=0027
+[Install]
+WantedBy=multi-user.target

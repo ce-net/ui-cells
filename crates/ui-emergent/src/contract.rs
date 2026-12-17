@@ -31,6 +31,8 @@ ui_part::views! {
     parts {}
 }
 
+pub const EARNINGS_READ: &str = "business.earnings:read";
+
 pub const API: &str = Dashboard::NAME;
 
 /// A single operator per loopback listener. A configured grant must be held by
@@ -70,7 +72,7 @@ impl Viewer {
         match self {
             Self::Local => Ok(Caller {
                 name: "loopback".into(),
-                rights: vec![VIEWS[0].needs.into()],
+                rights: vec![VIEWS[0].needs.into(), EARNINGS_READ.into()],
             }),
             Self::Grant { dir, root, gate } => {
                 let key = ui_chain::CellKey::load(API, dir)?;

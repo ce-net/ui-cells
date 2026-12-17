@@ -1,0 +1,27 @@
+[package]
+name = "ui-emergent-native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[dependencies]
+eframe = { version="0.31.1", default-features=false, features=["default_fonts","wgpu","x11","wayland"] }
+ops-earnings = {path="../../native/ce-ops/earnings"}
+ed25519-dalek = "2"
+hex="0.4"
+image={version="0.25",default-features=false,features=["png"]}
+serde={version="1",features=["derive"]}
+serde_json="1"
+ureq={version="2",default-features=false,features=["json"]}
+
+[dev-dependencies]
+tempfile="3"
+
+[profile.release]
+strip = "debuginfo"
+opt-level = 2

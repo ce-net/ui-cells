@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CE-Net Digital Twin
+Exec=/usr/local/bin/ui-emergent-native ops
+TryExec=/usr/local/bin/ui-emergent-native
+Terminal=false
+StartupNotify=true
+X-GNOME-Autostart-enabled=true

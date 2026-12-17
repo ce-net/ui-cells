@@ -300,7 +300,11 @@ impl Discovery {
             let id = format!("cell.{key}.{}", &hash[..16]);
             let mut data = json!({"source":source, "repo":repo, "provides":caps,
                 "version":text(doc,&["version"]), "runtime":text(doc,&["runtime","stack","kind"]),
-                "uri":text(doc,&["ce_uri"]).filter(|v|v.starts_with("ce://")),
+                "uri":text(doc,&["ce_uri"]).filter(|v|v.starts_with("ce://")).map(|v|{
+                    if v.starts_with("ce://web/") || v.starts_with("ce://site/") && v[10..].contains(':') {
+                        format!("ce://site/{key}")
+                    }else{v.to_owned()}
+                }),
                 "ops":strings(&doc["ops"]), "view":field("view")});
             if let Some(v) = view.get("data").or_else(|| ui.get("data")) {
                 if v.to_string().len() <= 16384 {

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=CE Ops · Business and Earnings
+Exec=/usr/local/bin/ce-ops ops
+TryExec=/usr/local/bin/ce-ops
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

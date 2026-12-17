@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/ui-part", "crates/ui-chain", "crates/ui-manifest", "crates/site-gateway", "crates/ui-gen", "crates/ui-emergent"]
+exclude = ["native/ce-ops", "crates/ui-emergent-native"]
 
 [workspace.package]
 edition = "2021"

@@ -11,6 +11,89 @@ export default function mount(el,{h,link,button}) {
   const content = h('div','content')
   el.append(row(title, h('div','right',meta,dataLink)), content)
   let tab = 'focus'
+  // Keep the input elements mounted while signed counters arrive via SSE.
+  function earnings(d) {
+    el.id = 'ops'
+    const amount = value => (value/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+    const currency = m => 'KES '+amount(m.kes_cents)+' · USD '+amount(m.usd_cents)
+    const metric = (label, m) => h('div','income',
+      muted(label),
+      h('strong','',m ? 'KES '+amount(m.kes_cents) : '—'),
+      h('span','',m ? 'USD '+amount(m.usd_cents) : 'No signed reports'))
+    const laptop = h('div','basis')
+    const current = h('div','current')
+    const count = h('input','quantity')
+    Object.assign(count,{type:'number',min:0,max:5000,step:1,value:50})
+    count.setAttribute('aria-label','Number of laptops')
+    const range = h('input','scale')
+    Object.assign(range,{type:'range',min:0,max:13500,step:1})
+    range.setAttribute('aria-label','Laptop revenue slider')
+    const result = h('div','amounts')
+    result.setAttribute('aria-live','polite')
+    const stops = h('div','stops')
+    const footnote = muted(d.assumptions)
+    const scenario = h('div','scenario',
+      row(h('h3','','Monthly projection'),h('label','right',count,'laptops')),range,stops,result)
+    content.append(h('div','business',h('div','actual',laptop,current),scenario),footnote)
+    const mark = n => n.toLocaleString('en-US')
+    function set(n) {
+      n=Math.max(0,Math.min(5000,Math.round(n)))
+      count.value=n
+      const i = n<=50 ? 0 : n<=500 ? 1 : 2
+      range.value=4500*(i+(n-d.stops[i])/(d.stops[i+1]-d.stops[i]))
+      range.setAttribute('aria-valuetext',mark(n)+' laptops')
+      for (const [j,b] of [...stops.children].entries()) b.setAttribute('aria-pressed',d.stops[j]===n)
+      // Multiply the unrounded Rust model before converting either currency.
+      const money = micros => ({usd_cents:Math.round(n*micros/10000),kes_cents:Math.round(n*micros*d.kes_per_usd/10000)})
+      result.replaceChildren(metric('Gross revenue',money(d.usd_micros.gross)),metric('Owner pool',money(d.usd_micros.owner)))
+    }
+    range.oninput=()=>{
+      const x=Number(range.value)/4500, i=Math.min(2,Math.floor(x))
+      set(d.stops[i]+(x-i)*(d.stops[i+1]-d.stops[i]))
+    }
+    range.onkeydown=e=>{
+      const step={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key]
+      if (step) {e.preventDefault();set(Number(count.value)+step)}
+    }
+    count.oninput=()=>{if (count.value!=='') set(Number(count.value))}
+    count.onchange=()=>set(Number(count.value))
+    for (const n of d.stops) stops.append(button(mark(n),'',()=>set(n)))
+    set(50)
+    return data=>{
+      d=data
+      const t=d.totals, nodes=Object.entries(d.fleet.nodes), n=nodes.length
+      const open = current.querySelector('details')?.open
+      meta.replaceChildren(badge(n>0,n ? n+' reporting' : 'Awaiting reports'))
+      const goal=h('progress')
+      goal.max=d.goal
+      goal.value=n
+      goal.setAttribute('aria-label','Laptops reporting toward next milestone')
+      const scope=h('div','scope',row(h('b','',mark(n)+' / '+mark(d.goal)+' laptops'),goal))
+      const one=d.per_laptop
+      laptop.replaceChildren(metric('Per laptop · owner / mo',one.owner),
+        metric('Organization · owners / mo',d.projection?.owner))
+      const details=h('details','breakdown',h('summary','','Laptop balances'))
+      details.open=!!open
+      for (const [name,{ledger,work}] of nodes) {
+        const balance=v=>currency({kes_cents:Math.round(v/100),usd_cents:Math.round(v/(100*d.kes_per_usd))})
+        details.append(h('div','account',h('b','',name),h('p','',ledger?'Payable '+balance(ledger.payable)+' • Paid '+balance(ledger.paid):'Ledger unavailable'),
+          muted(work?work.active+' active · '+work.queued+' queued · '+work.done+' recent completions':'Work log unavailable')))
+      }
+      current.replaceChildren(...[
+        muted('Gross / mo   '+currency(one.gross)+' per laptop'),
+        scope,
+        n ? h('p','', 'Organization gross / mo   '+currency(d.projection.gross)) :
+          muted('Waiting for CE-Net earnings reports · '+d.health_responders+' worker health replies'),
+        n ? h('p','', t.jobs ? t.work.active+' active · '+t.work.queued+' queued · '+t.work.done+' recent completions · '+t.jobs+'/'+n+' work logs' : 'Work logs unavailable') : null,
+        n ? h('p','',t.ledgers ? 'Payable   '+currency(t.payable)+' · '+t.ledgers+'/'+n+' ledgers' : 'Ledgers unavailable') : null,
+        t.ledgers ? muted('Paid   '+currency(t.paid)+' · '+t.paid_jobs+' paid jobs · '+t.internal_jobs+' internal jobs') : null,
+        n ? details : null
+      ].filter(Boolean))
+      footnote.textContent='Estimate only · '+d.assumptions
+    }
+  }
+  let updateEarnings
+
   function plan(d) {
     const done = d.tasks.filter(t=>t.done).length
     meta.textContent = d.updated || ''
@@ -49,7 +132,7 @@ export default function mount(el,{h,link,button}) {
     for (const l of d.laptops) {
       const machine = h('div','machine',h('div','laptop'),
         h('div','spec',h('b','',l.cpu_inventory),h('small','mono',l.ip)),
-        h('div','spec',h('b','',l.cores == null?'—':l.cores+' threads'),h('small','',l.memory_gb_inventory+' GiB RAM')),
+        h('div','spec',h('b','',l.cores == null?'—':l.cores+' threads'),h('small','',l.memory_gb_inventory==null?'RAM unknown':l.memory_gb_inventory+' GiB RAM')),
         h('div','spec',badge(l.online,l.online?'Online':'Offline'),h('small','',l.qwen?'Qwen4 ready':'Qwen4 silent')))
       machine.title = 'CPU and RAM from inventory. Threads and services from worker health.'
       content.append(machine)
@@ -106,6 +189,11 @@ export default function mount(el,{h,link,button}) {
     const d=s.data
     const open = [...content.querySelectorAll('details')].map(x=>x.open)
     title.textContent = s.title
+    if (s.id==='business.earnings') {
+      updateEarnings ??= earnings(d)
+      updateEarnings(d)
+      return
+    }
     content.replaceChildren()
     meta.textContent = ''
     switch(s.id) {

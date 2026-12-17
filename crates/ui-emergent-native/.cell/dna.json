@@ -1,0 +1,11 @@
+{
+  "cell_id":"ui.emergent.native",
+  "version":"0.1.0",
+  "kind":"app",
+  "entrypoint":"ui-emergent-native",
+  "runtime":"rust-egui-wgpu",
+  "ce_uri":"ce://site/digital-twin",
+  "provides":["ui.emergent.native@1","ui.ops.dashboard@1","ui.corner.island@1","ui.kindly@1","community.vote@1","community.feature-request@1"],
+  "consumes":["ui.manifest.live@1","business.earnings@1","ce.thermal@1","ce.search@1"],
+  "ui":{"title":"Personal Mesh","slot":"overview","theme_default":"light"}
+}

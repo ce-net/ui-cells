@@ -1,0 +1,11 @@
+{
+  "schema": "ce-dot/dna@1",
+  "id": "cell:ui.ops.dashboard@0.3.0",
+  "name": "ce-ops",
+  "ce_uri": "ce://site/ops-diagnostics",
+  "capabilities": ["ui.ops.dashboard", "business.earnings", "bench.hardware", "bench.ai", "economy.wallet", "os.optimize", "docs.tutorial"],
+  "ui": {"title":"OPS · Diagnostics","slot":"fleet","href":"ce://site/ops-diagnostics"},
+  "entrypoint": "/usr/local/bin/ce-ops-diagnostics",
+  "stack": "rust-egui-eframe",
+  "author": "neon"
+}

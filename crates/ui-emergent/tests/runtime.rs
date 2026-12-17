@@ -326,3 +326,69 @@ async fn plan_and_benchmark_changes_are_live_and_missing_data_is_explicit() {
         2
     );
 }
+
+#[tokio::test]
+async fn earnings_are_scoped_and_only_verified_fresh_peers_count() {
+    use ops_earnings::{now, peer::Publisher, Counters, Ledger, Work};
+    use ui_emergent::sources::{collect, Remote};
+    let temp = tempdir().unwrap();
+    let home = temp.path();
+    let root = hex::encode(Identity::from_secret_bytes(&[13; 32]).node_id());
+    let node = hex::encode(Identity::from_secret_bytes(&[0; 32]).node_id());
+    // RFC 8410 PKCS#8 fixture, all-zero seed is strictly for this isolated test.
+    let cred = home.join("test.pem");
+    fs::write(&cred, "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n-----END PRIVATE KEY-----\n").unwrap();
+    fs::write(home.join("sovereign.pub"), &node).unwrap();
+    fs::write(home.join("owner-root.pub"), &root).unwrap();
+    let publisher = Publisher::load(&cred, home).unwrap();
+    write(
+        home,
+        ".config/ce-os/ops-fleet.json",
+        json!({"org":root,"members":{(node.clone()):"laptop"}}),
+    );
+    let remote = Remote::default();
+    let tree = collect(home, &remote, None).await;
+    let mut caller = Viewer::Local.caller().unwrap();
+    let empty = Manifest::resolve(&tree, &caller, 1);
+    let earnings = |m: &Manifest| {
+        m.slots
+            .iter()
+            .find(|s| s.id == "business.earnings")
+            .map(|s| s.data.clone())
+    };
+    let data = earnings(&empty).unwrap();
+    assert!(data["projection"].is_null());
+    assert_eq!(data["per_laptop"]["owner"]["kes_cents"], 404586);
+    let dir = home.join("ce-os/synced/ops-earnings");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{node}.json"));
+    let c = Counters {
+        ledger: Some(Ledger {
+            payable: 1_300_000,
+            ..Default::default()
+        }),
+        work: Some(Work {
+            active: 3,
+            ..Default::default()
+        }),
+    };
+    fs::write(&file, publisher.sign(now(), c.clone())).unwrap();
+    let tree = collect(home, &remote, None).await;
+    let live = Manifest::resolve(&tree, &caller, 2);
+    assert_eq!(live.delta(&empty)["updated"], json!(["business.earnings"]));
+    let data = earnings(&live).unwrap();
+    assert_eq!(data["totals"]["payable"]["usd_cents"], 100);
+    assert_eq!(data["totals"]["work"]["active"], 3);
+    assert_eq!(data["projection"], data["per_laptop"]);
+    assert!(!data.to_string().contains(&node));
+    fs::write(&file, publisher.sign(now() - 90, c)).unwrap();
+    assert!(earnings(&Manifest::resolve(
+        &collect(home, &remote, None).await,
+        &caller,
+        3
+    ))
+    .unwrap()["projection"]
+        .is_null());
+    caller.rights.retain(|r| r == VIEWS[0].needs);
+    assert!(earnings(&Manifest::resolve(&tree, &caller, 4)).is_none());
+}

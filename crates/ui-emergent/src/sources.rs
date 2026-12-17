@@ -1,6 +1,8 @@
 //! The slow mesh calls refresh independently of disk, tmux and the LAN.
 use crate::compose::{place, Slot, Tree};
 use crate::discovery::{entries, json_file, read, text, Discovery};
+use futures_util::StreamExt;
+use ops_earnings::{self as ops, peer::Roster};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -129,6 +131,8 @@ pub struct Remote {
     cache: Arc<Mutex<BTreeMap<String, Option<Value>>>>,
     jobs: Mutex<BTreeMap<String, tokio::task::JoinHandle<()>>>,
     permits: Arc<tokio::sync::Semaphore>,
+    reports: Arc<Mutex<BTreeMap<String, String>>>,
+    pull_permits: Arc<tokio::sync::Semaphore>,
 }
 
 impl Default for Remote {
@@ -136,6 +140,8 @@ impl Default for Remote {
         Self {
             cache: Default::default(),
             jobs: Default::default(),
+            reports: Default::default(),
+            pull_permits: Arc::new(tokio::sync::Semaphore::new(2)),
             permits: Arc::new(tokio::sync::Semaphore::new(2)),
         }
     }
@@ -150,7 +156,7 @@ impl Drop for Remote {
 }
 
 impl Remote {
-    fn sync_targets(&self, mounts: &std::collections::BTreeSet<String>) {
+    fn sync_targets(&self, mounts: &std::collections::BTreeSet<String>, roster: Option<&Roster>) {
         let mut wanted = vec!["foreman", "queue", "market"];
         for node in mounts {
             if node.len() <= 64
@@ -164,12 +170,21 @@ impl Remote {
                 });
             }
         }
+        // Only owner-enrolled keys can trigger a read. Peer advertisements,
+        // uploaded DNA and synchronized files never supply endpoints or commands.
+        let readers = roster
+            .into_iter()
+            .flat_map(|r| r.pull.iter())
+            .map(|(key, address)| format!("ops/{key}/{address}"))
+            .collect::<Vec<_>>();
+        wanted.extend(readers.iter().map(String::as_str));
         let mut jobs = self.jobs.lock().unwrap();
         jobs.retain(|key, job| {
             if wanted.contains(&key.as_str()) {
                 return true;
             }
             job.abort();
+            self.reports.lock().unwrap().remove(key);
             self.cache.lock().unwrap().remove(key);
             false
         });
@@ -179,8 +194,45 @@ impl Remote {
             }
             let node = name.to_string();
             let cache = self.cache.clone();
-            let permits = self.permits.clone();
+            let permits = if node.starts_with("ops/") {
+                self.pull_permits.clone()
+            } else {
+                self.permits.clone()
+            };
+            let reports = self.reports.clone();
             let job = tokio::spawn(async move {
+                if let Some((pk, target)) =
+                    node.strip_prefix("ops/").and_then(|s| s.split_once('/'))
+                {
+                    let read =
+                        format!("head -c 4096 /home/defab/ce-os/synced/ops-earnings/{pk}.json");
+                    loop {
+                        // A sleeping device never holds a mesh poll permit or starts a CE task.
+                        if !matches!(
+                            timeout(
+                                Duration::from_millis(600),
+                                tokio::net::TcpStream::connect(target)
+                            )
+                            .await,
+                            Ok(Ok(_))
+                        ) {
+                            sleep(Duration::from_secs(20)).await;
+                            continue;
+                        }
+                        let permit = permits.acquire().await.unwrap();
+                        let out =
+                            command("ce-laptop", &["run", "--timeout", "4", target, &read], 9)
+                                .await;
+                        drop(permit);
+                        if let Some(raw) = out
+                            .as_deref()
+                            .and_then(|s| s.lines().find(|l| l.starts_with('{') && l.len() <= 4096))
+                        {
+                            reports.lock().unwrap().insert(node.clone(), raw.to_owned());
+                        }
+                        sleep(Duration::from_secs(15)).await;
+                    }
+                }
                 let mut last_watch: Option<(std::time::Instant, Value)> = None;
                 loop {
                     let permit = permits.acquire().await.unwrap();
@@ -251,13 +303,15 @@ async fn get_json(client: &reqwest::Client, url: String) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 
-async fn worker(client: &reqwest::Client, ip: &str, cpu: &str, memory: u32) -> Value {
+async fn worker(client: &reqwest::Client, ip: String, name: String, spec: Value) -> Value {
+    let cpu = spec["cpu"].as_str().unwrap_or(&name);
+    let memory = spec["memory_gb"].as_u64();
     let (health, qwen) = tokio::join!(
         get_json(client, format!("http://{ip}:18635/health")),
         get_json(client, format!("http://{ip}:19653/health"))
     );
     let health = health.unwrap_or_default();
-    json!({"ip":ip,"cpu_inventory":cpu,"memory_gb_inventory":memory,
+    json!({"name":name,"ip":ip,"cpu_inventory":cpu,"memory_gb_inventory":memory,
         "online":health["state"]=="online","cores":health["cores"].as_u64(),
         "caps":health["caps"].as_array().into_iter().flatten().filter_map(Value::as_str).take(40).collect::<Vec<_>>(),
         "qwen":qwen.is_some_and(|q| q["status"]=="ok")})
@@ -307,33 +361,91 @@ async fn local_queue(home: &Path) -> Option<Value> {
 
 pub async fn collect(home: &Path, remote: &Remote, client: Option<&reqwest::Client>) -> Tree {
     let path = home.to_path_buf();
+    let reports: Vec<_> = remote.reports.lock().unwrap().values().cloned().collect();
     let disk = tokio::task::spawn_blocking(move || {
-        (Discovery::scan(&path), plan(&path), benchmark(&path))
+        let roster = Roster::for_home(&path);
+        let inventory =
+            json_file(&path.join(".config/ce-os/ops-hardware.json")).unwrap_or_default();
+        let results = roster
+            .as_ref()
+            .map(|r| {
+                r.collect(
+                    &path.join("ce-os/synced/ops-earnings"),
+                    &reports,
+                    ops::now(),
+                )
+            })
+            .unwrap_or_default();
+        (
+            Discovery::scan(&path),
+            plan(&path),
+            benchmark(&path),
+            roster,
+            results,
+            inventory,
+        )
     });
-    let local = async {
-        if let Some(client) = client {
-            let (a, b, sessions, queue) = tokio::join!(
-                worker(client, "192.168.100.10", "i9-10885H", 31),
-                worker(client, "192.168.100.11", "i7-10750H", 15),
-                command(
-                    "tmux",
-                    &["list-sessions", "-F", "#{session_name}|#{session_activity}"],
-                    2
-                ),
-                local_queue(home)
-            );
-            (vec![a, b], sessions, queue)
-        } else {
-            (vec![], None, None)
-        }
+    let (mut d, plan, bench, roster, results, inventory) = disk.await.expect("local discovery");
+    let (laptops, sessions, local_queue) = if let Some(client) = client {
+        let targets: Vec<_> = roster
+            .iter()
+            .flat_map(|r| {
+                r.pull.iter().map(|(k, addr)| {
+                    let name = &r.members[k];
+                    (addr.ip().to_string(), name.clone(), inventory[name].clone())
+                })
+            })
+            .collect();
+        let healthy = async {
+            let mut probes = futures_util::stream::iter(targets)
+                .map(|(ip, name, spec)| worker(client, ip, name, spec))
+                .buffer_unordered(8);
+            let mut rows = Vec::new();
+            let _ = timeout(Duration::from_millis(1700), async {
+                while let Some(row) = probes.next().await {
+                    rows.push(row);
+                }
+            })
+            .await;
+            rows.sort_by_key(|v| v["name"].as_str().unwrap_or_default().to_owned());
+            rows
+        };
+        tokio::join!(
+            healthy,
+            command(
+                "tmux",
+                &["list-sessions", "-F", "#{session_name}|#{session_activity}"],
+                2
+            ),
+            local_queue(home)
+        )
+    } else {
+        (vec![], None, None)
     };
-    let (laptops, sessions, local_queue) = local.await;
-    let (mut d, plan, bench) = disk.await.expect("local discovery");
     place(&mut d.tree, plan, vec![]);
     place(&mut d.tree, bench, vec![]);
     if client.is_some() {
-        remote.sync_targets(&d.nodes);
+        remote.sync_targets(&d.nodes, roster.as_ref());
     }
+    let earnings = Slot::new(
+        "business.earnings",
+        "Business & earnings",
+        "business.earnings@1",
+        json!({
+            "assumptions":ops::ASSUMPTIONS,"stops":ops::STOPS,
+            "usd_micros":{"gross":ops::GROSS_MICRO_USD,"owner":ops::OWNER_MICRO_USD},
+            "kes_per_usd":ops::KES_PER_USD,"per_laptop":ops::estimate(1),
+            "projection":(!results.nodes.is_empty()).then(||ops::estimate(results.nodes.len() as u32)),
+            "goal":results.goal(),"fleet":results,"totals":results.totals(),
+            "health_responders":laptops.iter().filter(|l|l["online"]==true).count(),
+            "ttl_s":ops::peer::TTL,
+        }),
+    );
+    place(
+        &mut d.tree,
+        earnings,
+        vec![crate::contract::EARNINGS_READ.into()],
+    );
     let cache = remote.cache.lock().unwrap();
     let get = |key: &str| {
         cache

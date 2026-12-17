@@ -8,12 +8,14 @@
   "provides": [
     "ui.emergent.dashboard@1",
     "ui.manifest.live@1",
+    "business.earnings@1",
     "ui.slot.discovery@1"
   ],
   "consumes": [
     "ai.llm.qwen4@1",
     "cells.watch@1",
     "ce.compute-market@1",
+    "ui.ops.dashboard@1",
     "work.queue@1",
     "foreman.queue@1"
   ],

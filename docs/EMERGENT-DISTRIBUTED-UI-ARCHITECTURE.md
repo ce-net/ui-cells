@@ -2,6 +2,8 @@
 
 Design and implementation by foreman/win-b630, 2026-12-17
 
+The [native Digital Twin](CE-OS-COSMIC-ICED-NATIVE-DESIGN.md) is the login surface on macOS and the OPS desktop on Linux. It renders the Rust service's SSE snapshot and deltas with wgpu. The HTTP shell below remains available for the UI host contract and diagnostics.
+
 ## What the page shows
 
 The question at login is which machines and capabilities are here today. A row of totals would lose the link between a worker and what it contributes. The wide view therefore puts a constellation of real slots next to worker telemetry. The same slots have a searchable, keyboard-accessible list below the instruments. Selecting a node in the map filters that list. Nothing in the diagram estimates geographic position, measured latency or traffic.
