@@ -1,2 +1,6 @@
 target/
 node_modules/
+.cell/checkpoint.json
+.cell/checkpoint.*.tmp
+# Retired Mac bootstrap retained locally for recovery only.
+.cell/emergent_bootstrap.py

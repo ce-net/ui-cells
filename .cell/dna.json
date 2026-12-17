@@ -1,0 +1,58 @@
+{
+  "cell_id": "ui.emergent.dashboard",
+  "version": "0.1.0",
+  "kind": "service",
+  "owner": "ce-net",
+  "runtime": "rust",
+  "entrypoint": ".cell/run",
+  "provides": [
+    "ui.emergent.dashboard@1",
+    "ui.manifest.live@1",
+    "ui.slot.discovery@1"
+  ],
+  "consumes": [
+    "ai.llm.qwen4@1",
+    "cells.watch@1",
+    "ce.compute-market@1",
+    "work.queue@1",
+    "foreman.queue@1"
+  ],
+  "ui": {
+    "slot": "root",
+    "title": "CE-Net Emergent Mesh Dashboard",
+    "theme": "observatory-dark",
+    "auto_open_on_login": true
+  },
+  "health": {
+    "endpoint": "http://127.0.0.1:7795/health",
+    "lifecycle_prefix": "/lifecycle"
+  },
+  "resource_dna": {
+    "tier": "always_on_ui",
+    "max_rss_mb": 128,
+    "scale_to_zero": false,
+    "mac_auto_open": true
+  },
+  "ops": [
+    {
+      "name": "HealthOp",
+      "http_method": "GET",
+      "http_path": "/health"
+    },
+    {
+      "name": "Resolve",
+      "http_method": "GET",
+      "http_path": "/api/manifest"
+    },
+    {
+      "name": "Inspect",
+      "http_method": "GET",
+      "http_path": "/api/slot/{id}"
+    },
+    {
+      "name": "Watch",
+      "http_method": "GET",
+      "http_path": "/api/stream"
+    }
+  ]
+}

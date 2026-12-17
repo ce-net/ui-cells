@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mesh observatory • CE-Net</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/tokens.css">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script type="module" src="/assets/host.js"></script>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="brand" href="#overview" aria-label="CE-Net home">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="20" rx="19" ry="9" transform="rotate(-37 20 20)"/><circle cx="20" cy="20" r="14"/><circle cx="20" cy="20" r="4"/><circle cx="32" cy="10" r="3"/></svg>CE-Net
+    </a>
+    <nav aria-label="Dashboard"><a href="#overview">Overview</a><a href="#capabilities">Capabilities</a><a href="#activity">Activity</a></nav>
+    <div class="right"><span id="connection" role="status">Connecting</span><time id="clock"></time></div>
+  </div>
+</header>
+<main id="overview"><h1>Mesh observatory</h1><div id="host">Discovering capabilities…</div></main>
+<footer id="for-ai-agents">
+  <strong>For AI agents</strong>
+  <a href="/api/manifest">Manifest</a> <code>GET /api/slot/{id}</code>
+  <a href="/api/stream">Event stream</a> <a href="/health">Health</a>
+  <a href="https://ce-net.com/mcp">CE-Net MCP</a>
+  <script type="application/ld+json" id="ce-agent-spec">
+  {"@context":"https://schema.org","@type":"WebApplication","name":"CE-Net Mesh Observatory","url":"/","endpoints":{"manifest":"/api/manifest","slot":"/api/slot/{id}","stream":"/api/stream","health":"/health","mcp":"https://ce-net.com/mcp"},"events":["snapshot","delta"]}
+  </script>
+</footer>
+</body>
+</html>

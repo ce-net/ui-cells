@@ -7,6 +7,9 @@
 //! [`may_fetch`] is ui.serve's rule: a bundle file is given only to a viewer whose manifest would list it.
 #![forbid(unsafe_code)]
 
+mod dynamic;
+pub use dynamic::{DynamicPlace, EmergentRegistry};
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ui_part::ViewShape;

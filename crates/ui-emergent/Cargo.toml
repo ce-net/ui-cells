@@ -1,0 +1,25 @@
+[package]
+name = "ui-emergent"
+version = "0.1.0"
+description = "A capability-resolved CE-Net observatory with live HTTP and SSE slots"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ui-manifest = { path = "../ui-manifest" }
+ui-chain = { path = "../ui-chain" }
+ui-part = { path = "../ui-part" }
+ce-wire.workspace = true
+ce-gate.workspace = true
+axum = { version = "0.7", default-features = false, features = ["http1", "tokio", "json"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "net", "sync", "time", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+reqwest = { version = "0.12", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

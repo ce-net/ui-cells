@@ -1,0 +1,27 @@
+[launch]
+contract = 1
+
+[launch.targets.service]
+summary = "CE-Net mesh observatory"
+supervision = "launchd"
+launchd_label = "com.ce.emergent-dashboard"
+cmd = [".cell/run"]
+cwd = "."
+start_hint = "launchctl kickstart -k gui/$(id -u)/com.ce.emergent-dashboard"
+node = "local"
+
+[launch.targets.service.bind]
+port = 7795
+hosts = ["127.0.0.1"]
+
+[launch.targets.service.stop]
+method = "signal"
+signal = "TERM"
+escalate = false
+safe_to_stop = false
+
+[launch.targets.service.health]
+url = "http://127.0.0.1:7795/health"
+expect_status = 200
+expect_body = "ui-emergent"
+expect_404 = "http://127.0.0.1:7795/api/no-such-route"
